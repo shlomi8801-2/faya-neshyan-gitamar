@@ -41,10 +41,22 @@ def parse_ig_ws_payload(payload: bytes) -> list[dict]:
   
   deltas = data_root.get("data", {}).get("slide_delta_processor", [])# the data_root is usually json with {data: {slide_delta_processor: ...}}
   return deltas
-
+async def handle_payload(payload:dict):
+  if len(payload) < 5:
+    #might be empty
+    return
+  basedata = parse_ig_ws_payload(payload)
+  if (len(basedata)<1):
+    return
+  basedata = basedata[0] # from list with dict to just dict
+  if (basedata.get("__typename","") == "SlideUQPPNewMessage"):
+    try:
+      print(f"new message:\n  sender: {basedata["message"]["sender"]["name"]}\n content:{json.dumps(basedata["message"]["content"],indent=2)}")
+    except Exception as e:
+      print(f"error parsing new message: {e}")
 async def handle_websocket(ws: WebSocket):
   #gateway.instagram.com/ws/lightspeed messages
   #'wss://gateway.instagram.com/ws/rpsignaling', 'wss://edge-chat.instagram.com/chat', 'wss://gateway.instagram.com/ws/realtime', 'wss://gateway.instagram.com/ws/streamcontroller', 'wss://gateway.instagram.com/ws/lightspeed'}
   if "gateway.instagram.com/ws/lightspeed" not in ws.url:
     return
-  ws.on("framereceived",lambda payload: print(f"received: {parse_ig_ws_payload(payload)}"),)
+  ws.on("framereceived",lambda payload: handle_payload(payload=payload))

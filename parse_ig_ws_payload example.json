@@ -1,0 +1,70 @@
+[
+   {
+      "__typename":"SlideUQPPNewMessage",
+      "uq_seq_id":"____",
+      "thread_read_state_effect":"MARK_READ",
+      "message":{
+         "thread_fbid":"____________________",
+         "offline_threading_id":"________________",
+         "message_id":"________________",
+         "sender_fbid":"________________",
+         "text_body":"text",
+         "timestamp_ms":"________________",
+         "igd_snippet":"You: text",
+         "tombstone_reason":"None",
+         "content":{
+            "__typename":"SlideMessageText",
+            "__isSlideMessageContent":"SlideMessageText",
+            "text_body":"text"
+         },
+         "id":"________________",
+         "content_type":"TEXT",
+         "is_reported":false,
+         "is_tombstone_revealable":"None",
+         "reactions":[
+            
+         ],
+         "bot_response_id":"None",
+         "is_ai_generated":false,
+         "mentions":[
+            
+         ],
+         "igd_is_forwarded":false,
+         "replied_to_message_id":"None",
+         "expiration_timestamp_ms":"None",
+         "view_expiration_timestamp_ms":"None",
+         "msg_reactions":[
+            
+         ],
+         "replied_to_message":"None",
+         "sender":{
+            "name":"username",
+            "id":"userid",
+            "igid":"i think other user id",
+            "user_dict":{
+               "profile_pic_url":"www.example.com",
+               "username":"username",
+               "full_name":"full name",
+               "friendship_status":{
+                  "blocking":false,
+                  "is_restricted":false
+               },
+               "interop_messaging_user_fbid":"userid",
+               "id":"other user id i think",
+               "ai_agent_type":"None"
+            }
+         },
+         "slide_edit_history":[
+            
+         ],
+         "is_pinned":false,
+         "igd_wearables_attribution_text":"None",
+         "igd_wearables_attribution_type":"None",
+         "igd_quick_replies":[
+            
+         ]
+      },
+      "__isSlideUQPPMutationWithThreadKey":"SlideUQPPNewMessage",
+      "thread_fbid":"maybe the user id again"
+   }
+]

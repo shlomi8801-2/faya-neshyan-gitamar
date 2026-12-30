@@ -1,2 +1,9 @@
 .env
 output.txt
+tiktok_service/messages.db
+__pycache__
+*/__pycache__
+*/*/__pycache__
+*/*/*/__pycache__
+tiktok_service/downloads
+tiktok_service/session
