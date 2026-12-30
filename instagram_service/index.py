@@ -1,7 +1,7 @@
 import asyncio
 from playwright.async_api import async_playwright,WebSocket
 from dotenv import dotenv_values
-from threading import Event
+# from threading import Event
 
 
 config = dotenv_values(".env")
@@ -25,16 +25,12 @@ async def main():
         btns = await page.query_selector_all(ALLOW_NOTIFICATIONS_SELECTOR)
         if btns:
             await btns[0].click()
-        await Event().wait()
-        # while (True):
-        #     import time
-        #     time.sleep(1)
-def handle_websocket(ws:WebSocket):
+        await asyncio.Event().wait()
+async def handle_websocket(ws:WebSocket):
     print(f"-----------------------------------------WebSocket opened-----------------------------------------------: {ws.url}")
     ws.on("framesent", lambda payload: print(f"Sent: {payload}"))
     ws.on("framereceived", lambda payload: print(f"Received: {payload}"))
     ws.on("close", lambda _: print(f"Closed: {ws.url}"))
-
 
 if __name__== "__main__":
     asyncio.run(main())
