@@ -1,0 +1,21 @@
+on instagram we need to first sign in with a session then connect to websocket on the same session
+first like this
+fetch("wss://gateway.instagram.com/ws/streamcontroller?x-dgw-appid=936619743392459&x-dgw-appversion=0&x-dgw-authtype=6:0&x-dgw-version=5&x-dgw-uuid=17841458509495107&x-dgw-tier=prod&x-dgw-deviceid=3f47fbe3-64c1-4935-9a19-5a17ad14494d&x-dgw-app-stream-group=group1", {
+  "headers": {
+    "accept-language": "he",
+    "cache-control": "no-cache",
+    "pragma": "no-cache",
+    "sec-websocket-extensions": "permessage-deflate; client_max_window_bits",
+    "sec-websocket-key": "d3yWGRbYFhmrlcX6LmQNxQ==",
+    "sec-websocket-version": "13"
+  },
+  "body": null,
+  "method": "GET",
+  "mode": "cors",
+  "credentials": "omit"
+});
+on this websocket we get all the dms new sockets
+wss://edge-chat.instagram.com/chat?sid=761480494448639&cid=e6c213c0-5ba4-4f16-8bc8-9c4cbf3c62ab
+
+
+or just use playwright which will cost more comuting power by using a "browser" but its easier for now

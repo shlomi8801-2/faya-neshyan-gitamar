@@ -1,0 +1,157 @@
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+
+_TIKTOK_KEYS = {"sessionid", "msToken", "ttwid", "tt_csrf_token", "sid_guard", "uid_tt", "uid_tt_ss", "sid_tt", "sid_tt_ss", "store-idc", "store-country-code"}
+
+_CHROMIUM_PATHS = {
+    "chrome": os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\Default\Network\Cookies"),
+    "brave":  os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data\Default\Network\Cookies"),
+    "edge":   os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Network\Cookies"),
+}
+
+_FIREFOX_PROFILES = os.path.expandvars(r"%APPDATA%\Mozilla\Firefox\Profiles")
+
+
+def _read_locked_file(path: str, browser: str) -> bytes:
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except PermissionError:
+        raise PermissionError(f"{browser} is using its cookies, close it completely and try again") from None
+
+
+def _get_chromium_key(browser: str) -> bytes:
+    import base64, ctypes
+    cookie_path = _CHROMIUM_PATHS.get(browser) or next(p for p in _CHROMIUM_PATHS.values() if os.path.exists(p))
+    local_state_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(cookie_path))), "Local State")
+    with open(local_state_path, encoding="utf-8") as f:
+        key_b64 = json.load(f)["os_crypt"]["encrypted_key"]
+    enc_key = base64.b64decode(key_b64)[5:]
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", ctypes.c_ulong), ("pbData", ctypes.POINTER(ctypes.c_char))]
+    blob_in  = DATA_BLOB(len(enc_key), ctypes.cast(ctypes.c_char_p(enc_key), ctypes.POINTER(ctypes.c_char)))
+    blob_out = DATA_BLOB()
+    ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
+    return bytes(blob_out.pbData[:blob_out.cbData])
+
+
+def _decrypt_chromium(encrypted: bytes, browser: str = "", host: str = "") -> str:
+    if not encrypted:
+        return ""
+    prefix = encrypted[:3]
+    if prefix in (b"v10", b"v11"):
+        try:
+            key = _get_chromium_key(browser)
+            from Crypto.Cipher import AES
+            nonce = encrypted[3:15]
+            ct    = encrypted[15:-16]
+            tag   = encrypted[-16:]
+            plain = AES.new(key, AES.MODE_GCM, nonce=nonce).decrypt_and_verify(ct, tag)
+            if plain[:32] == hashlib.sha256(host.encode()).digest():
+                plain = plain[32:]
+            return plain.decode("utf-8", errors="replace")
+        except Exception:
+            pass
+    try:
+        import ctypes
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", ctypes.c_ulong), ("pbData", ctypes.POINTER(ctypes.c_char))]
+        blob_in  = DATA_BLOB(len(encrypted), ctypes.cast(ctypes.c_char_p(encrypted), ctypes.POINTER(ctypes.c_char)))
+        blob_out = DATA_BLOB()
+        ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
+        return bytes(blob_out.pbData[:blob_out.cbData]).decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+
+
+def _read_chromium(browser: str) -> dict:
+    path = _CHROMIUM_PATHS.get(browser)
+    if not path or not os.path.exists(path):
+        raise FileNotFoundError(f"couldn't find the cookies file for {browser}")
+
+    data = _read_locked_file(path, browser)
+    tmp = tempfile.mktemp(suffix=".db")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        conn = sqlite3.connect(f"file:{tmp}?mode=ro&immutable=1", uri=True)
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT name, encrypted_value, host_key FROM cookies WHERE host_key LIKE '%tiktok.com%'"
+        )
+        rows = cur.fetchall()
+        conn.close()
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+
+    cookies = {}
+    for name, enc_val, host in rows:
+        if name not in _TIKTOK_KEYS:
+            continue
+        if name == "sessionid" and bytes(enc_val[:3]) == b"v20":
+            raise RuntimeError(f"this version of {browser} doesn't let other programs read its cookies, "
+                               "export them with an extension and use: python main.py cookies cookies.json")
+        val = _decrypt_chromium(bytes(enc_val), browser, host)
+        if val:
+            cookies[name] = val
+    return cookies
+
+
+def _read_firefox() -> dict:
+    if not os.path.exists(_FIREFOX_PROFILES):
+        raise FileNotFoundError("couldn't find the Firefox profile")
+
+    profile = None
+    for name in os.listdir(_FIREFOX_PROFILES):
+        if "default-release" in name:
+            profile = os.path.join(_FIREFOX_PROFILES, name)
+            break
+    if not profile:
+        entries = os.listdir(_FIREFOX_PROFILES)
+        if entries:
+            profile = os.path.join(_FIREFOX_PROFILES, entries[0])
+    if not profile:
+        raise FileNotFoundError("couldn't find a Firefox profile")
+
+    db_path = os.path.join(profile, "cookies.sqlite")
+    if not os.path.exists(db_path):
+        raise FileNotFoundError(f"couldn't find cookies.sqlite in {profile}")
+
+    tmp = tempfile.mktemp(suffix=".db")
+    conn = None
+    try:
+        shutil.copy2(db_path, tmp)
+        if os.path.exists(db_path + "-wal"):
+            shutil.copy2(db_path + "-wal", tmp + "-wal")
+        conn = sqlite3.connect(tmp)
+        rows = conn.execute("SELECT name, value FROM moz_cookies WHERE host LIKE '%tiktok.com%'").fetchall()
+    finally:
+        if conn:
+            conn.close()
+        for leftover in (tmp, tmp + "-wal", tmp + "-shm"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+
+    return {name: val for name, val in rows if name in _TIKTOK_KEYS and val}
+
+
+def get_tiktok_cookies(browser: str) -> dict:
+    browser = browser.lower()
+    if browser == "firefox":
+        cookies = _read_firefox()
+    elif browser in _CHROMIUM_PATHS:
+        cookies = _read_chromium(browser)
+    else:
+        raise ValueError(f"unsupported browser: {browser}. Use: chrome, brave, edge, firefox")
+
+    if not cookies.get("sessionid"):
+        raise RuntimeError(f"couldn't find a TikTok sessionid in {browser} — make sure you're logged into TikTok")
+
+    return cookies
