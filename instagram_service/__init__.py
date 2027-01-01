@@ -1,7 +1,7 @@
 import asyncio
 from playwright.async_api import async_playwright
 from dotenv import dotenv_values
-from .instagram_websocket import handle_websocket
+from instagram_websocket import handle_websocket
 # from threading import Event
 
 
